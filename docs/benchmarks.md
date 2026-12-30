@@ -7,7 +7,7 @@ Use `benchmarks/compare.py` for repeated comparisons and `benchmarks/run.py` for
 - Same machine: macOS 26.6.2 arm64, CPython 3.13.15
 - Same interpreter and harness for both versions
 - v0.1.0 source: commit `aeb3e9e`
-- v0.2.0 source: the development tree under validation
+- v0.2.0 source: commit `7f9a526`
 - Configurations: 1, 10, 50, and 100 lightweight agents
 - Warm-up: 2 runs per configuration
 - Measured runs: 10 per configuration

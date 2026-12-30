@@ -1,8 +1,10 @@
 # NOX Agent Framework
 
+[![CI](https://github.com/BozhidarRadev/nox-agent-framework/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BozhidarRadev/nox-agent-framework/actions/workflows/ci.yml)
+
 NOX Agent Framework is a small Python runtime for building reliable autonomous multi-agent systems. It provides agent lifecycle management, in-process orchestration, event routing, heartbeats, bounded recovery, structured logging, and health reporting without requiring paid APIs or a distributed control plane.
 
-The current published release is `0.1.0`. Version `0.2.0` is in development on `dev/v0.2.0-reliability` and is not published until the owner approves it. The project has no published package downloads, external contributors, or production dependents yet.
+The current published release is `0.2.0`. The project has no published PyPI package, external contributors, or production dependents yet.
 
 ## The problem
 
@@ -79,6 +81,16 @@ stateDiagram-v2
 ## Installation
 
 Python 3.11 or newer is required. The core package has no mandatory third-party dependencies.
+
+Install the published GitHub release:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install "nox-agent-framework @ git+https://github.com/BozhidarRadev/nox-agent-framework.git@v0.2.0"
+```
+
+For local development from a clone:
 
 ```bash
 python3 -m venv .venv
@@ -258,12 +270,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF
 
 ## Development roadmap
 
-Planned, not implemented:
+v0.3.0 is planned and not implemented. Recommended priorities:
 
-- Optional subprocess agent adapter
-- Persistent local task journal
-- Richer metrics export
-- Additional notification adapters
+- Optional persistent local task journal so duplicate protection can survive process restarts
+- Optional metrics export for local snapshots
+- Optional subprocess agent adapter for isolation from blocked native calls
+- Additional notification adapters that keep credentials in the environment
+- CI action runtime updates for current GitHub-hosted runners
+
+See [docs/future-issues.md](docs/future-issues.md) for draft issue text.
 
 ## License
 

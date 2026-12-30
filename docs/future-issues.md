@@ -1,6 +1,14 @@
 # Future development issue drafts
 
-These drafts are for owner review. They are not published automatically.
+These drafts are for owner review. They are not published automatically. They describe possible v0.3.0 work and are not implemented.
+
+Recommended v0.3.0 order:
+
+1. Optional persistent task journal
+2. Optional metrics export
+3. Optional subprocess agent isolation
+4. Additional notification adapters
+5. Optional LLM adapter boundary kept outside the core package
 
 ## Persistent task journals
 
