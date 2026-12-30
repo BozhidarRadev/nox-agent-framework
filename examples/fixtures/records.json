@@ -1,0 +1,6 @@
+[
+  {"id": "rec-001", "category": "ops", "value": 12, "status": "ok"},
+  {"id": "rec-002", "category": "ops", "value": 7, "status": "ok"},
+  {"id": "rec-003", "category": "research", "value": 3, "status": "review"},
+  {"id": "rec-004", "category": "research", "value": 9, "status": "ok"}
+]

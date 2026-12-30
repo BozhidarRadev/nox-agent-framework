@@ -1,0 +1,23 @@
+[runtime]
+log_level = "INFO"
+log_json = true
+max_restarts = 3
+heartbeat_interval_seconds = 1.0
+heartbeat_timeout_seconds = 8.0
+shutdown_timeout_seconds = 10.0
+overlap_policy = "skip"
+lock_path = ".nox/runtime.lock"
+
+[runtime.retry]
+max_attempts = 3
+base_delay_seconds = 0.25
+max_delay_seconds = 8.0
+multiplier = 2.0
+jitter_ratio = 0.1
+
+[runtime.restart_retry]
+max_attempts = 3
+base_delay_seconds = 0.5
+max_delay_seconds = 8.0
+multiplier = 2.0
+jitter_ratio = 0.05

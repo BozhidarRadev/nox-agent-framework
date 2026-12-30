@@ -1,0 +1,3 @@
+Local research note: queue latency
+The processing queue stayed below 40 items during the morning window.
+Operators recorded two brief pauses, both recovered without manual restart.

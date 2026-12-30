@@ -1,0 +1,3 @@
+Local research note: report freshness
+The reporting job published three summaries.
+One summary was delayed by a locked local database and succeeded on retry.

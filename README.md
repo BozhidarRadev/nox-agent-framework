@@ -1,0 +1,238 @@
+# NOX Agent Framework
+
+NOX Agent Framework is a small Python runtime for building reliable autonomous multi-agent systems. It provides agent lifecycle management, in-process orchestration, event routing, heartbeats, bounded recovery, structured logging, and health reporting without requiring paid APIs or a distributed control plane.
+
+The project is a **pre-release** (`0.1.0`). It has no published package downloads, external contributors, or production dependents yet.
+
+## The problem
+
+Independent engineers often assemble agent loops from ad-hoc scripts. Those scripts usually lack a shared lifecycle, failure isolation, duplicate-run protection, and a consistent health model. When one worker hangs or crashes, the rest of the process becomes difficult to reason about.
+
+This framework supplies the operational core those systems need, while leaving domain logic in user-defined agents.
+
+## Who should use it
+
+- Engineers building local or single-process multi-agent workflows
+- Developers who want explicit start, pause, resume, and shutdown behavior
+- Teams that need retries, heartbeats, and health summaries before adding queues or clusters
+
+It is not a hosted agent platform, a model SDK, or a distributed scheduler.
+
+## Key capabilities
+
+- Standard `Agent` interface with `setup`, `run_once`, `on_event`, `handle_task`, and `teardown`
+- Agent registration and lifecycle states: created, starting, running, paused, recovering, failed, stopping, stopped
+- Concurrent orchestration with failure isolation
+- Event-driven communication with topic and wildcard routing
+- Interval execution, one-shot tasks, and dependency checks
+- Heartbeat monitoring and health summaries
+- Bounded retries, exponential backoff, and restart budgets
+- Duplicate cycle and task protection
+- Single-instance file locking
+- Structured JSON logging with secret-field redaction
+- Runtime metrics: cycle counts, durations, successes, failures, restarts
+- Optional notification adapters, including Telegram credentials loaded from the environment
+- SQLite busy/locked retry helper
+
+## Architecture
+
+```mermaid
+flowchart TB
+    CLI[CLI / application] --> Orchestrator
+    Orchestrator --> Registry[Agent registry]
+    Orchestrator --> Runtime[Per-agent runtime loops]
+    Runtime --> AgentA[Agent A]
+    Runtime --> AgentB[Agent B]
+    Runtime --> AgentC[Agent C]
+    Orchestrator --> Events[Event bus]
+    AgentA --> Events
+    AgentB --> Events
+    Events --> AgentC
+    Orchestrator --> Heartbeats[Heartbeat monitor]
+    Orchestrator --> Health[Health summaries]
+    Orchestrator --> Metrics[Metrics registry]
+    Orchestrator --> Notify[Optional notifiers]
+    Orchestrator --> Lock[Instance lock]
+```
+
+Each agent runs in its own asyncio task. A cycle failure is recorded, optionally recovered with backoff, and isolated after the restart budget is exhausted. Other agents continue running.
+
+```mermaid
+stateDiagram-v2
+    [*] --> created
+    created --> starting
+    starting --> running
+    starting --> failed
+    running --> paused
+    paused --> running
+    running --> recovering
+    recovering --> running
+    recovering --> failed
+    running --> failed
+    running --> stopping
+    paused --> stopping
+    failed --> stopping
+    stopping --> stopped
+    stopped --> starting
+```
+
+## Installation
+
+Python 3.11 or newer is required. The core package has no mandatory third-party dependencies.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+```
+
+For development tools:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+## Quick start
+
+```python
+import asyncio
+from nox_agent import Agent, AgentContext, Orchestrator, RuntimeConfig
+
+class ClockAgent(Agent):
+    name = "clock"
+    interval_seconds = 0.5
+
+    async def run_once(self, ctx: AgentContext) -> str:
+        ctx.logger.info("tick", cycle=ctx.cycle)
+        return "tick"
+
+async def main() -> None:
+    orchestrator = Orchestrator(RuntimeConfig(log_json=False))
+    orchestrator.register(ClockAgent())
+    await orchestrator.start()
+    await asyncio.sleep(1.5)
+    print(orchestrator.health()["status"])
+    await orchestrator.stop()
+
+asyncio.run(main())
+```
+
+Run a bundled example after installation from the repository root:
+
+```bash
+python examples/research_agent.py
+python examples/multi_agent_workflow.py
+```
+
+Validate the sample configuration:
+
+```bash
+nox-agent validate-config nox.toml
+```
+
+## Working examples
+
+| Example | What it demonstrates |
+| --- | --- |
+| `examples/research_agent.py` | Reads local notes and publishes findings |
+| `examples/data_processing_agent.py` | Aggregates a synthetic JSON fixture |
+| `examples/monitoring_agent.py` | Emits health snapshots while another agent runs |
+| `examples/reporting_agent.py` | Writes a local report from processing events |
+| `examples/multi_agent_workflow.py` | Research, processing, reporting, and monitoring together |
+| `examples/failing_agent_recovery.py` | Transient recovery and isolation of a permanently failing agent |
+
+All examples use local files only. Generated files are written to `examples/output/`.
+
+## Configuration
+
+Configuration can be supplied in code, in TOML, or through `NOX_*` environment variables.
+
+```toml
+[runtime]
+log_level = "INFO"
+max_restarts = 3
+heartbeat_interval_seconds = 1.0
+heartbeat_timeout_seconds = 8.0
+overlap_policy = "skip"
+lock_path = ".nox/runtime.lock"
+```
+
+Important fields:
+
+- `heartbeat_timeout_seconds` must be greater than `heartbeat_interval_seconds`
+- `max_restarts` is the recovery budget after failed cycles
+- `overlap_policy` is `skip` or `wait`
+- `lock_path` enables single-instance protection when set
+- `cycle_timeout_seconds` optionally bounds a single `run_once` call
+
+See `nox.toml` and `.env.example`.
+
+## Agent lifecycle
+
+1. Register agents before `start()`.
+2. `start()` acquires the optional instance lock and launches one task per agent.
+3. Each agent runs `setup()`, then cycles `run_once()` on its interval.
+4. `pause(name)` stops new cycles for that agent; `resume(name)` continues them.
+5. `stop()` requests shutdown, waits up to `shutdown_timeout_seconds`, then cancels remaining tasks and runs `teardown()`.
+
+Agents may declare `depends_on`. A dependent agent waits until its dependencies are running or paused. If a dependency fails, the dependent agent is isolated.
+
+## Failure recovery
+
+When `run_once` raises:
+
+1. The failure is logged and counted.
+2. An incident is sent to the configured notifier.
+3. If recovery is enabled and the restart budget remains, the agent enters `recovering`, waits with exponential backoff, and returns to `running`.
+4. If recovery is disabled or the budget is exhausted, the agent enters `failed` and its loop exits.
+5. Sibling agents keep running when `isolate_failures` is true.
+
+Retries for application code are also available through `retry_async` and `retry_sync`.
+
+## Observability
+
+- Structured logs go to stderr. JSON is the default.
+- `orchestrator.health()` returns per-agent state, heartbeat age, metrics, and an overall status of `healthy`, `degraded`, `unhealthy`, or `unknown`.
+- `orchestrator.metrics.snapshot()` returns process counters and duration statistics.
+- Notification failures are logged and counted. They do not stop the runtime.
+
+Telegram delivery is optional. Set `NOX_TELEGRAM_BOT_TOKEN` and `NOX_TELEGRAM_CHAT_ID` only if you construct `TelegramNotifier`. The examples do not use Telegram.
+
+## Testing
+
+```bash
+python -m pip install -e ".[dev]"
+pytest --cov=nox_agent --cov-report=term-missing
+ruff check src tests examples
+mypy src/nox_agent
+```
+
+The test suite covers registration, lifecycle transitions, task execution, event routing, failure isolation, heartbeats, retries, recovery, shutdown, configuration validation, duplicate execution protection, notification failures, and a multi-agent workflow.
+
+## Contribution guidelines
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Known limitations
+
+- The runtime is in-process and asyncio-based. It does not supervise OS subprocesses.
+- The instance lock is local to one machine. It is not a distributed lock.
+- Heartbeats show that an agent task is alive. A blocked native call can still delay pulses.
+- There is no persistent task queue, cluster membership, or cross-host coordination.
+- Telegram support is a thin optional adapter, not a full bot framework.
+- LLM providers are intentionally out of scope for the core runtime.
+
+## Development roadmap
+
+Planned, not implemented:
+
+- Optional subprocess agent adapter
+- Persistent local task journal
+- Richer metrics export
+- Additional notification adapters
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+This repository is a clean-room framework inspired by operational reliability patterns such as supervision, heartbeats, and bounded recovery. It does not include proprietary application logic from any private system.
