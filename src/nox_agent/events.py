@@ -12,12 +12,13 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from nox_agent.errors import ConfigurationError
+from nox_agent.errors import ConfigurationError, EventDeliveryError
 from nox_agent.logging import StructuredLogger, get_logger
 
 EventHandler = Callable[["Event"], Awaitable[None] | None]
 
-_ACTIVE_BUSES: ContextVar[frozenset[int]] = ContextVar("nox_active_event_buses", default=frozenset())
+# (bus_id, depth, owner_task_id). Nested reuse is limited to the task that holds the slot.
+_PUBLISH_STATE: ContextVar[tuple[tuple[int, int, int], ...]] = ContextVar("nox_event_publish_state", default=())
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,8 +48,10 @@ class EventBus:
 
     ``queue_size`` bounds concurrent publish operations. Extra publishers wait
     for a free slot, which applies backpressure instead of growing without limit.
-    Nested publishes from a handler on the same bus reuse the outer slot so a
-    handler can emit follow-up events without deadlocking.
+    Nested publishes from a handler on the same bus and task reuse the outer
+    slot so a handler can emit follow-up events without deadlocking. Publishes
+    scheduled onto a different task must acquire their own slot. Recursive
+    publish chains are bounded by ``max_publish_depth``.
     """
 
     def __init__(
@@ -57,13 +60,17 @@ class EventBus:
         queue_size: int = 256,
         logger: StructuredLogger | None = None,
         handler_timeout_seconds: float | None = None,
+        max_publish_depth: int = 32,
     ) -> None:
         if queue_size < 1:
             raise ConfigurationError("queue_size must be >= 1")
         if handler_timeout_seconds is not None and handler_timeout_seconds <= 0:
             raise ConfigurationError("handler_timeout_seconds must be > 0")
+        if max_publish_depth < 1:
+            raise ConfigurationError("max_publish_depth must be >= 1")
         self._queue_size = queue_size
         self._handler_timeout_seconds = handler_timeout_seconds
+        self._max_publish_depth = max_publish_depth
         self._subscriptions: list[_Subscription] = []
         self._logger = logger or get_logger("events")
         self._published = 0
@@ -130,9 +137,24 @@ class EventBus:
             return
         await asyncio.wait_for(result, timeout=self._handler_timeout_seconds)
 
+    def _owner_task_id(self) -> int:
+        task = asyncio.current_task()
+        return 0 if task is None else id(task)
+
+    def _nested_depth(self) -> int:
+        owner = self._owner_task_id()
+        bus_id = id(self)
+        current = 0
+        for active_bus, depth, task_id in _PUBLISH_STATE.get():
+            if active_bus == bus_id and task_id == owner:
+                current = depth
+        return current
+
     async def publish(self, event: Event) -> int:
-        active = _ACTIVE_BUSES.get()
-        nested = id(self) in active
+        depth = self._nested_depth()
+        if depth >= self._max_publish_depth:
+            raise EventDeliveryError(f"Event publish depth exceeded max_publish_depth={self._max_publish_depth}")
+        nested = depth > 0
         acquired = False
         if not nested:
             self._waiting += 1
@@ -142,7 +164,8 @@ class EventBus:
                 self._waiting -= 1
             acquired = True
             self._in_flight += 1
-        token = _ACTIVE_BUSES.set(active | {id(self)})
+        state = _PUBLISH_STATE.get()
+        token = _PUBLISH_STATE.set(state + ((id(self), depth + 1, self._owner_task_id()),))
         try:
             async with self._lock:
                 self._published += 1
@@ -165,7 +188,7 @@ class EventBus:
                     )
             return delivered
         finally:
-            _ACTIVE_BUSES.reset(token)
+            _PUBLISH_STATE.reset(token)
             if acquired:
                 self._in_flight -= 1
                 self._slots.release()

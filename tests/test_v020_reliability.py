@@ -11,6 +11,7 @@ from nox_agent.errors import (
     AgentRegistrationError,
     ConfigurationError,
     DuplicateExecutionError,
+    EventDeliveryError,
     LifecycleError,
     TaskRejectedError,
 )
@@ -50,6 +51,61 @@ async def test_nested_publish_does_not_deadlock() -> None:
     delivered = await asyncio.wait_for(bus.publish(Event(topic="outer")), timeout=0.5)
     assert delivered == 1
     assert seen == ["outer", "inner"]
+
+
+@pytest.mark.asyncio
+async def test_create_task_publish_respects_backpressure() -> None:
+    bus = EventBus(queue_size=1)
+    hold = asyncio.Event()
+    child_ran = asyncio.Event()
+
+    async def handler(event: Event) -> None:
+        if event.topic == "hold":
+            asyncio.create_task(bus.publish(Event(topic="child")))
+            await hold.wait()
+        if event.topic == "child":
+            child_ran.set()
+
+    bus.subscribe("*", handler)
+    task = asyncio.create_task(bus.publish(Event(topic="hold")))
+    await asyncio.sleep(0.05)
+    assert child_ran.is_set() is False
+    assert bus.snapshot()["waiting"] >= 1
+    hold.set()
+    await task
+    await asyncio.wait_for(child_ran.wait(), timeout=0.5)
+    assert bus.snapshot()["in_flight"] == 0
+
+
+@pytest.mark.asyncio
+async def test_recursive_publish_chain_is_bounded() -> None:
+    bus = EventBus(max_publish_depth=4)
+    seen = {"count": 0}
+
+    async def handler(event: Event) -> None:
+        seen["count"] += 1
+        await bus.publish(Event(topic="loop"))
+
+    bus.subscribe("loop", handler)
+    delivered = await bus.publish(Event(topic="loop"))
+    assert delivered == 1
+    assert bus.handler_failures >= 1
+    assert seen["count"] == 4
+    assert bus.snapshot()["in_flight"] == 0
+    with pytest.raises(ConfigurationError):
+        EventBus(max_publish_depth=0)
+
+    limited = EventBus(max_publish_depth=1)
+
+    async def again(event: Event) -> None:
+        await limited.publish(Event(topic="again"))
+
+    limited.subscribe("again", again)
+    await limited.publish(Event(topic="again"))
+    assert limited.handler_failures == 1
+    limited._max_publish_depth = 0
+    with pytest.raises(EventDeliveryError):
+        await limited.publish(Event(topic="direct"))
 
 
 @pytest.mark.asyncio
@@ -95,6 +151,28 @@ async def test_cancelled_publisher_does_not_leak_queue_slot() -> None:
     assert bus.snapshot()["waiting"] == 0
     release.set()
     await first
+    bus.unsubscribe(slow)
+    delivered = await asyncio.wait_for(bus.publish(Event(topic="other")), timeout=0.2)
+    assert delivered == 0
+    assert bus.snapshot()["in_flight"] == 0
+
+
+@pytest.mark.asyncio
+async def test_cancelled_in_flight_publish_releases_slot() -> None:
+    bus = EventBus(queue_size=1)
+    started = asyncio.Event()
+
+    async def slow(event: Event) -> None:
+        started.set()
+        await asyncio.sleep(10)
+
+    bus.subscribe("work", slow)
+    task = asyncio.create_task(bus.publish(Event(topic="work")))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert bus.snapshot()["in_flight"] == 0
     bus.unsubscribe(slow)
     delivered = await asyncio.wait_for(bus.publish(Event(topic="other")), timeout=0.2)
     assert delivered == 0
@@ -296,10 +374,10 @@ async def test_stalled_agent_is_detected() -> None:
     orchestrator = Orchestrator(_config(stall_timeout_seconds=0.1), notifier=notifier)
     orchestrator.register(agent)
     await orchestrator.start()
-    await _wait_until(lambda: orchestrator.health()["agents"][0]["stalled"] is True, seconds=2)
+    await _wait_until(lambda: any(item.title == "Stalled agent" for item in notifier.incidents), seconds=2)
     health = orchestrator.health()
+    assert health["agents"][0]["stalled"] is True
     assert health["agents"][0]["status"] == "unhealthy"
-    assert any(item.title == "Stalled agent" for item in notifier.incidents)
     await orchestrator.stop()
 
 

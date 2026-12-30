@@ -46,3 +46,7 @@ class DependencyError(NoxError, RuntimeError):
 
 class TaskRejectedError(NoxError, RuntimeError):
     """Raised when a task cannot be accepted by the target agent."""
+
+
+class EventDeliveryError(NoxError, RuntimeError):
+    """Raised when event delivery cannot proceed safely."""

@@ -179,7 +179,7 @@ Important fields:
 - `event_queue_size` bounds concurrent event publication
 - `completed_task_limit` bounds remembered completed task IDs
 
-See `nox.toml`, `.env.example`, [docs/configuration.md](docs/configuration.md), [docs/troubleshooting.md](docs/troubleshooting.md), and [docs/benchmarks.md](docs/benchmarks.md).
+See `nox.toml`, `.env.example`, [docs/configuration.md](docs/configuration.md), [docs/troubleshooting.md](docs/troubleshooting.md), [docs/migration.md](docs/migration.md), and [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Migrating from 0.1.0
 
@@ -187,6 +187,7 @@ See `nox.toml`, `.env.example`, [docs/configuration.md](docs/configuration.md), 
 - Optional timeouts remain unset by default, matching 0.1.0 wait-until-finished behavior.
 - Completed task IDs are remembered up to `completed_task_limit` instead of growing without bound.
 - Disabling `isolate_failures` now stops the runtime after a terminal agent failure.
+- Recursive event publication is bounded. See [docs/migration.md](docs/migration.md) for examples.
 
 ## Agent lifecycle
 
@@ -235,7 +236,7 @@ The test suite covers registration, lifecycle transitions, task execution, event
 A standard-library benchmark suite is available for local measurement:
 
 ```bash
-python benchmarks/run.py --agents 1,10,50,100 --duration 0.5
+python benchmarks/compare.py --src src --agents 1,10,50,100 --duration 5 --warmup 2 --runs 10
 ```
 
 Compare versions on the same machine and with the same arguments. Results depend on hardware and interpreter load.

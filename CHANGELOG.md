@@ -16,7 +16,8 @@ and this project aims to follow Semantic Versioning.
 - Idempotent pause, resume, and shutdown
 - Restart of a stopped orchestrator without reconstructing agents
 - Synthetic benchmark suite for startup, throughput, latency, recovery, and shutdown
-- Mixed-failure example, troubleshooting guide, and future-issue drafts
+- Mixed-failure example, troubleshooting guide, migration guide, and future-issue drafts
+- Bounded recursive event publication
 
 ### Changed
 
@@ -33,6 +34,9 @@ and this project aims to follow Semantic Versioning.
 - Repeated stale-heartbeat incidents were emitted on every health check
 - Event subscriptions could remain after an agent stopped
 - Configuration read errors from the CLI were not reported cleanly
+- Event publication scheduled onto another task could bypass queue backpressure
+- Recursive event chains could raise `RecursionError`
+- Stall-detection test waited on the health snapshot before the health-loop incident was recorded
 
 ## [0.1.0] - 2026-12-30
 

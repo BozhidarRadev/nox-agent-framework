@@ -31,6 +31,12 @@ A dependent agent waits until every name in `depends_on` is `running` or `paused
 
 Health becomes `unhealthy` when heartbeats are stale or a cycle exceeds `stall_timeout_seconds`. A long `run_once` that still yields to the event loop can keep heartbeats fresh while stall detection reports the slow cycle.
 
+## Event publication stalls
+
+If a handler schedules `publish()` onto another task and then waits for that task, a saturated bus can deadlock. Publish follow-up events on the same task, or do not wait for the scheduled publication while holding the handler.
+
+Recursive publish chains stop at the event bus `max_publish_depth`.
+
 ## Tasks are rejected
 
 `submit()` accepts work only while the target agent is `running` or `paused`. Duplicate task IDs are rejected while a task is in flight and after it completes, until the completed-task history reaches `completed_task_limit`.
