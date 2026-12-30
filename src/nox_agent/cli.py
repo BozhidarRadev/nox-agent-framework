@@ -42,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigurationError, NoxError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    except OSError as error:
+        print(f"error: unable to read configuration: {error}", file=sys.stderr)
+        return 2
     parser.error(f"Unknown command {args.command}")
     return 2
 

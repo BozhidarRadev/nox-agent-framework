@@ -8,7 +8,7 @@ from nox_agent.logging import JsonFormatter, configure_logging
 def test_cli_version(capsys) -> None:
     assert main(["version"]) == 0
     captured = capsys.readouterr()
-    assert captured.out.strip() == "0.1.0"
+    assert captured.out.strip() == "0.2.0"
 
 
 def test_cli_validate_config(tmp_path: Path, capsys) -> None:

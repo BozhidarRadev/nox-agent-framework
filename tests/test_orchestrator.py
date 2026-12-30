@@ -29,6 +29,7 @@ async def test_task_execution_and_duplicate_protection() -> None:
     orchestrator = Orchestrator(_config())
     orchestrator.register(agent)
     await orchestrator.start()
+    await _wait_until(lambda: orchestrator.get_state("worker") is AgentState.RUNNING)
     task = Task(task_id="job-1", agent="worker", payload={"n": 1})
     result = await orchestrator.submit(task)
     assert result["agent"] == "worker"

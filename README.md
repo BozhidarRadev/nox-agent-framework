@@ -2,7 +2,7 @@
 
 NOX Agent Framework is a small Python runtime for building reliable autonomous multi-agent systems. It provides agent lifecycle management, in-process orchestration, event routing, heartbeats, bounded recovery, structured logging, and health reporting without requiring paid APIs or a distributed control plane.
 
-The project is a **pre-release** (`0.1.0`). It has no published package downloads, external contributors, or production dependents yet.
+The current published release is `0.1.0`. Version `0.2.0` is in development on `dev/v0.2.0-reliability` and is not published until the owner approves it. The project has no published package downloads, external contributors, or production dependents yet.
 
 ## The problem
 
@@ -92,6 +92,14 @@ For development tools:
 python -m pip install -e ".[dev]"
 ```
 
+On Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
 ## Quick start
 
 ```python
@@ -140,6 +148,7 @@ nox-agent validate-config nox.toml
 | `examples/reporting_agent.py` | Writes a local report from processing events |
 | `examples/multi_agent_workflow.py` | Research, processing, reporting, and monitoring together |
 | `examples/failing_agent_recovery.py` | Transient recovery and isolation of a permanently failing agent |
+| `examples/mixed_failure_isolation.py` | Healthy agents continue while another agent repeatedly fails |
 
 All examples use local files only. Generated files are written to `examples/output/`.
 
@@ -164,8 +173,21 @@ Important fields:
 - `overlap_policy` is `skip` or `wait`
 - `lock_path` enables single-instance protection when set
 - `cycle_timeout_seconds` optionally bounds a single `run_once` call
+- `task_timeout_seconds` optionally bounds `submit()` work
+- `event_handler_timeout_seconds` optionally bounds event handlers
+- `stall_timeout_seconds` marks a cycle as stalled when it runs too long
+- `event_queue_size` bounds concurrent event publication
+- `completed_task_limit` bounds remembered completed task IDs
 
-See `nox.toml` and `.env.example`.
+See `nox.toml`, `.env.example`, [docs/configuration.md](docs/configuration.md), [docs/troubleshooting.md](docs/troubleshooting.md), [docs/migration.md](docs/migration.md), and [docs/benchmarks.md](docs/benchmarks.md).
+
+## Migrating from 0.1.0
+
+- `submit()` now raises `TaskRejectedError` unless the target agent is running or paused.
+- Optional timeouts remain unset by default, matching 0.1.0 wait-until-finished behavior.
+- Completed task IDs are remembered up to `completed_task_limit` instead of growing without bound.
+- Disabling `isolate_failures` now stops the runtime after a terminal agent failure.
+- Recursive event publication is bounded. See [docs/migration.md](docs/migration.md) for examples.
 
 ## Agent lifecycle
 
@@ -185,14 +207,14 @@ When `run_once` raises:
 2. An incident is sent to the configured notifier.
 3. If recovery is enabled and the restart budget remains, the agent enters `recovering`, waits with exponential backoff, and returns to `running`.
 4. If recovery is disabled or the budget is exhausted, the agent enters `failed` and its loop exits.
-5. Sibling agents keep running when `isolate_failures` is true.
+5. Sibling agents keep running when `isolate_failures` is true. If isolation is disabled, a terminal agent failure stops the runtime.
 
 Retries for application code are also available through `retry_async` and `retry_sync`.
 
 ## Observability
 
 - Structured logs go to stderr. JSON is the default.
-- `orchestrator.health()` returns per-agent state, heartbeat age, metrics, and an overall status of `healthy`, `degraded`, `unhealthy`, or `unknown`.
+- `orchestrator.health()` returns per-agent state, heartbeat age, stall status, metrics, and an overall status of `healthy`, `degraded`, `unhealthy`, or `unknown`.
 - `orchestrator.metrics.snapshot()` returns process counters and duration statistics.
 - Notification failures are logged and counted. They do not stop the runtime.
 
@@ -207,7 +229,17 @@ ruff check src tests examples
 mypy src/nox_agent
 ```
 
-The test suite covers registration, lifecycle transitions, task execution, event routing, failure isolation, heartbeats, retries, recovery, shutdown, configuration validation, duplicate execution protection, notification failures, and a multi-agent workflow.
+The test suite covers registration, lifecycle transitions, task execution, event routing, failure isolation, heartbeats, retries, recovery, shutdown, configuration validation, duplicate execution protection, notification failures, stall detection, timeouts, queue backpressure, and a multi-agent workflow.
+
+## Benchmarks
+
+A standard-library benchmark suite is available for local measurement:
+
+```bash
+python benchmarks/compare.py --src src --agents 1,10,50,100 --duration 5 --warmup 2 --runs 10
+```
+
+Compare versions on the same machine and with the same arguments. Results depend on hardware and interpreter load.
 
 ## Contribution guidelines
 
@@ -218,6 +250,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF
 - The runtime is in-process and asyncio-based. It does not supervise OS subprocesses.
 - The instance lock is local to one machine. It is not a distributed lock.
 - Heartbeats show that an agent task is alive. A blocked native call can still delay pulses.
+- Stall detection reports a long-running cycle. It does not cancel that cycle unless `cycle_timeout_seconds` is also set.
+- Completed task IDs are remembered in memory up to `completed_task_limit`.
 - There is no persistent task queue, cluster membership, or cross-host coordination.
 - Telegram support is a thin optional adapter, not a full bot framework.
 - LLM providers are intentionally out of scope for the core runtime.

@@ -42,3 +42,11 @@ class HeartbeatTimeoutError(NoxError, RuntimeError):
 
 class DependencyError(NoxError, RuntimeError):
     """Raised when an agent dependency is missing or has failed."""
+
+
+class TaskRejectedError(NoxError, RuntimeError):
+    """Raised when a task cannot be accepted by the target agent."""
+
+
+class EventDeliveryError(NoxError, RuntimeError):
+    """Raised when event delivery cannot proceed safely."""

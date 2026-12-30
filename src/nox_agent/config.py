@@ -82,6 +82,9 @@ class RuntimeConfig:
     shutdown_timeout_seconds: float = 10.0
     default_agent_interval_seconds: float = 1.0
     cycle_timeout_seconds: float | None = None
+    task_timeout_seconds: float | None = None
+    event_handler_timeout_seconds: float | None = None
+    stall_timeout_seconds: float | None = None
     max_restarts: int = 3
     overlap_policy: str = "skip"
     isolate_failures: bool = True
@@ -91,6 +94,7 @@ class RuntimeConfig:
     log_json: bool = True
     metrics_enabled: bool = True
     event_queue_size: int = 256
+    completed_task_limit: int = 1024
     sqlite_busy_timeout_ms: int = 1000
     retry: RetryPolicy = field(default_factory=RetryPolicy)
     restart_retry: RetryPolicy = field(
@@ -113,6 +117,12 @@ class RuntimeConfig:
             raise ConfigurationError("heartbeat_timeout_seconds must be greater than heartbeat_interval_seconds")
         if self.cycle_timeout_seconds is not None:
             _require_positive("cycle_timeout_seconds", self.cycle_timeout_seconds)
+        if self.task_timeout_seconds is not None:
+            _require_positive("task_timeout_seconds", self.task_timeout_seconds)
+        if self.event_handler_timeout_seconds is not None:
+            _require_positive("event_handler_timeout_seconds", self.event_handler_timeout_seconds)
+        if self.stall_timeout_seconds is not None:
+            _require_positive("stall_timeout_seconds", self.stall_timeout_seconds)
         _require_int("max_restarts", self.max_restarts, minimum=0)
         if self.overlap_policy not in _OVERLAP_POLICIES:
             raise ConfigurationError(
@@ -127,6 +137,7 @@ class RuntimeConfig:
         if self.lock_path is not None:
             object.__setattr__(self, "lock_path", Path(self.lock_path))
         _require_int("event_queue_size", self.event_queue_size, minimum=1)
+        _require_int("completed_task_limit", self.completed_task_limit, minimum=1)
         _require_int("sqlite_busy_timeout_ms", self.sqlite_busy_timeout_ms, minimum=0)
         if not isinstance(self.retry, RetryPolicy) or not isinstance(self.restart_retry, RetryPolicy):
             raise ConfigurationError("retry and restart_retry must be RetryPolicy instances")
@@ -215,12 +226,16 @@ def load_config(
         "NOX_SHUTDOWN_TIMEOUT_SECONDS": ("shutdown_timeout_seconds", float),
         "NOX_DEFAULT_AGENT_INTERVAL_SECONDS": ("default_agent_interval_seconds", float),
         "NOX_CYCLE_TIMEOUT_SECONDS": ("cycle_timeout_seconds", float),
+        "NOX_TASK_TIMEOUT_SECONDS": ("task_timeout_seconds", float),
+        "NOX_EVENT_HANDLER_TIMEOUT_SECONDS": ("event_handler_timeout_seconds", float),
+        "NOX_STALL_TIMEOUT_SECONDS": ("stall_timeout_seconds", float),
         "NOX_MAX_RESTARTS": ("max_restarts", int),
         "NOX_OVERLAP_POLICY": ("overlap_policy", str),
         "NOX_LOCK_PATH": ("lock_path", str),
         "NOX_LOG_LEVEL": ("log_level", str),
         "NOX_LOG_JSON": ("log_json", str),
         "NOX_EVENT_QUEUE_SIZE": ("event_queue_size", int),
+        "NOX_COMPLETED_TASK_LIMIT": ("completed_task_limit", int),
         "NOX_SQLITE_BUSY_TIMEOUT_MS": ("sqlite_busy_timeout_ms", int),
         "NOX_ISOLATE_FAILURES": ("isolate_failures", str),
         "NOX_RECOVER_FAILED_AGENTS": ("recover_failed_agents", str),

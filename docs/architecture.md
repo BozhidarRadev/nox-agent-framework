@@ -23,7 +23,19 @@ The framework is organized around a single orchestrator process.
 
 ## Execution model
 
-The orchestrator starts one asyncio task per agent. Agent failures are contained to that task unless isolation is disabled. A separate health loop inspects heartbeats and unexpected task exits.
+The orchestrator starts one asyncio task per agent. Agent failures are contained to that task unless isolation is disabled. A separate health loop inspects heartbeats, stalled cycles, and unexpected task exits.
+
+```mermaid
+flowchart LR
+    Start[start] --> Running[agent loops]
+    Running --> Health[health loop]
+    Running --> Events[event bus]
+    Health --> Recover[bounded recovery]
+    Recover --> Running
+    Recover --> Failed[isolated failure]
+    Failed --> Stop[stop / teardown]
+    Running --> Stop
+```
 
 ## Data flow
 

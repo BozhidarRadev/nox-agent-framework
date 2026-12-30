@@ -13,8 +13,8 @@ python -m pip install -e ".[dev]"
 ## Quality checks
 
 ```bash
-ruff check src tests examples
-ruff format src tests examples
+ruff check src tests examples benchmarks
+ruff format src tests examples benchmarks
 mypy src/nox_agent
 pytest --cov=nox_agent --cov-report=term-missing
 ```

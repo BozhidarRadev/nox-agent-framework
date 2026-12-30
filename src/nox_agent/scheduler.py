@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import Any
@@ -46,11 +47,14 @@ class ScheduledItem:
 class Scheduler:
     """Cooperative scheduler for interval and delayed tasks."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, completed_limit: int = 1024) -> None:
+        if completed_limit < 1:
+            raise ConfigurationError("completed_limit must be >= 1")
         self._items: list[ScheduledItem] = []
         self._sequence = 0
         self._guard = InFlightGuard()
-        self._completed: set[str] = set()
+        self._completed: OrderedDict[str, None] = OrderedDict()
+        self._completed_limit = completed_limit
 
     @property
     def guard(self) -> InFlightGuard:
@@ -107,7 +111,13 @@ class Scheduler:
         if item.interval_seconds:
             self._push(item.task, delay=item.interval_seconds, interval=item.interval_seconds)
         else:
-            self._completed.add(item.task.task_id)
+            self._remember_completed(item.task.task_id)
+
+    def _remember_completed(self, task_id: str) -> None:
+        self._completed[task_id] = None
+        self._completed.move_to_end(task_id)
+        while len(self._completed) > self._completed_limit:
+            self._completed.popitem(last=False)
 
     def fail(self, item: ScheduledItem, *, retry_delay: float | None = None) -> None:
         self._guard.release(item.task.task_id)
