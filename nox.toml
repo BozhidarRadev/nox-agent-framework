@@ -6,6 +6,8 @@ heartbeat_interval_seconds = 1.0
 heartbeat_timeout_seconds = 8.0
 shutdown_timeout_seconds = 10.0
 overlap_policy = "skip"
+event_queue_size = 256
+completed_task_limit = 1024
 lock_path = ".nox/runtime.lock"
 
 [runtime.retry]

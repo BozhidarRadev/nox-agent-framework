@@ -21,12 +21,18 @@ def classify_agent(
     stale: bool,
     consecutive_failures: int,
     max_restarts: int,
+    stalled: bool = False,
 ) -> str:
     if state is AgentState.FAILED:
         return "unhealthy"
     if state in {AgentState.STOPPED, AgentState.CREATED}:
         return "unknown"
-    if stale and state in {AgentState.RUNNING, AgentState.PAUSED, AgentState.RECOVERING, AgentState.STARTING}:
+    if (stale or stalled) and state in {
+        AgentState.RUNNING,
+        AgentState.PAUSED,
+        AgentState.RECOVERING,
+        AgentState.STARTING,
+    }:
         return "unhealthy"
     if consecutive_failures > max_restarts:
         return "unhealthy"

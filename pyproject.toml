@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nox-agent-framework"
-version = "0.1.0"
+version = "0.2.0"
 description = "A small, reliable runtime for autonomous multi-agent systems."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -61,7 +61,7 @@ fail_under = 0
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-src = ["src", "tests", "examples"]
+src = ["src", "tests", "examples", "benchmarks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]

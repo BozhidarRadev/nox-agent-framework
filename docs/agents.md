@@ -26,3 +26,5 @@ Rules:
 - `run_once` should be cancellable and should not block the event loop.
 - Raise an exception to signal cycle failure.
 - Keep secrets out of event payloads and logs.
+- `handle_task` is used by `Orchestrator.submit()`. The default implementation calls `run_once`.
+- Event handlers should finish promptly or configure `event_handler_timeout_seconds`.
